@@ -5,9 +5,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!sender.tab || !/^https:\/\/www\.bilibili\.com\/video\//.test(sender.url || '')) return;
     if (request.action === 'GetTimerTab') {
         sendResponse({ tabId: sender.tab.id });
-    } else if (request.action === 'OpenTimerOptions') {
-        chrome.runtime.openOptionsPage().then(() => sendResponse(true), () => sendResponse(false));
-        return true;
     }
 });
 

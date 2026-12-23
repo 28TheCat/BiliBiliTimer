@@ -12,7 +12,7 @@
     const root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `
         <style>
-            :host { all: initial; --bili-pink: #fb7299; font: 13px/1.5 system-ui, sans-serif; }
+            :host { all: initial; width: max-content; --bili-pink: #fb7299; font: 12px/1.5 system-ui, sans-serif; }
             button { font: inherit; cursor: pointer; }
             #toggle { position: relative; display: grid; place-items: center; box-sizing: border-box;
                 width: 44px; height: 44px; border: 2px solid var(--bili-pink); border-radius: 50%; padding: 0;
@@ -20,7 +20,7 @@
                 box-shadow: 0 2px 10px #0003;
                 touch-action: none; user-select: none; }
             #toggle:hover { border-color: #ff6699; }
-            #toggle { cursor: grab; }
+            #toggle { cursor: grab; flex: none; }
             :host(.dragging) { will-change: transform; }
             :host(.dragging) #toggle, :host(.dragging) #header { cursor: grabbing; }
             #toggle:focus-visible { outline: 2px solid #00a1d6; outline-offset: 3px; }
@@ -37,22 +37,18 @@
             @media (prefers-reduced-motion: reduce) {
                 .wave { animation: none; } #water { transition: none; }
             }
-            #shortcuts { position: absolute; width: 128px; padding: 4px; background: white;
-                border-radius: 10px; box-shadow: 0 3px 18px #0003; }
-            #shortcuts button { display: block; width: 100%; border: 0; border-radius: 6px;
-                background: transparent; padding: 7px 12px; color: #25252b; text-align: left; }
-            #shortcuts button:hover, #shortcuts button:focus-visible { background: #fff0f5; color: #bd315e; }
-            #panel { width: 300px; max-width: calc(100vw - 16px); border-radius: 12px;
+            #panel { position: relative; flex: none; width: min(220px, calc(100vw - 68px)); border-radius: 8px;
                 overflow: hidden; background: white; box-shadow: 0 6px 28px #0003; }
-            #header { display: flex; justify-content: space-between; align-items: center;
-                padding: 7px 12px; background: #00a1d6; color: white;
+            #header { position: absolute; z-index: 1; right: 0; top: 0; width: 54px; height: 32px;
+                display: flex; justify-content: flex-end; align-items: center; color: white;
                 cursor: move; touch-action: none; user-select: none; }
-            #close { border: 0; padding: 0 4px; background: transparent; color: white;
-                font-size: 20px; line-height: 1; }
-            iframe { display: block; width: 100%; height: 400px; border: 0; background: white; }
+            #close { border: 0; width: 30px; height: 100%; background: transparent; color: white;
+                font-size: 17px; line-height: 1; }
+            #close:hover { background: #ffffff30; }
+            iframe { display: block; width: 100%; height: 300px; border: 0; background: white; }
             [hidden] { display: none !important; }
         </style>
-        <button id="toggle" type="button" title="点击查看剩余时长，右键打开菜单，拖动调整位置"
+        <button id="toggle" type="button" title="点击查看剩余时长，右键打开扩展设置，拖动调整位置"
             aria-label="剩余时长" aria-expanded="false" aria-controls="panel">
             <span id="water" aria-hidden="true">
                 <svg class="wave back" viewBox="0 0 80 8"><path d="M0 4Q10 -4 20 4T40 4T60 4T80 4V8H0Z" /></svg>
@@ -60,27 +56,22 @@
             </span>
             <span id="percentage">--%</span>
         </button>
-        <div id="shortcuts" hidden role="group" aria-label="悬浮球菜单">
-            <button id="options" type="button">扩展设置</button>
-            <button id="reset" type="button">重置悬浮球位置</button>
-        </div>
         <section id="panel" hidden aria-label="视频时长计算">
-            <div id="header"><span>视频时长 · 拖动移动</span>
-                <button id="close" type="button" aria-label="收起面板">×</button>
+            <div id="header" title="拖动移动"><span aria-hidden="true">⠿</span>
+                <button id="close" type="button" title="收起面板" aria-label="收起面板">×</button>
             </div>
         </section>`;
     const toggle = root.getElementById('toggle');
-    const shortcuts = root.getElementById('shortcuts');
-    const options = root.getElementById('options');
     const panel = root.getElementById('panel');
     const header = root.getElementById('header');
     const close = root.getElementById('close');
     const percentage = root.getElementById('percentage');
     let frame = null;
     let panelToken = null;
-    let panelHeight = 400;
+    let panelHeight = 300;
     let opening = false;
-    let position = { x: window.innerWidth - 60, y: 140 };
+    // 默认停靠左上角，展开面板时从圆球位置向右下方铺开。
+    let position = { x: 20, y: 20 };
     let buttonPosition = null;
     let savedPosition = false;
     let drag = null;
@@ -106,9 +97,9 @@
         percentage.textContent = valid ? `${Math.floor(percent)}%` : '--%';
         const scope = episodeOnly ? '本集' : '全部分集';
         const label = valid ? `${scope}进度 ${percent.toFixed(2)}%` : `正在读取${scope}进度`;
-        toggle.setAttribute('aria-label', `${label}，点击查看剩余时长，右键打开菜单`);
+        toggle.setAttribute('aria-label', `${label}，点击查看剩余时长，右键打开扩展设置`);
         if (!drag && !toggle.classList.contains('error')) {
-            toggle.title = `${label}，点击查看剩余时长，右键打开菜单，拖动调整位置`;
+            toggle.title = `${label}，点击查看剩余时长，右键打开扩展设置，拖动调整位置`;
         }
     }
 
@@ -181,9 +172,10 @@
     function applySettings() {
         const hidden = !settingsReady || !settings.BiliTimer_floatingEnabled
             || (settings.BiliTimer_floatingHideFullscreen && Boolean(document.fullscreenElement));
-        if (hidden) hideShortcuts();
         if (hidden && (frame || opening)) collapse(false);
-        host.style.display = hidden ? 'none' : 'block';
+        host.style.display = hidden ? 'none' : 'flex';
+        host.style.alignItems = 'flex-start';
+        host.style.gap = '8px';
         toggle.style.opacity = String(Math.max(20, Math.min(100,
             Number(settings.BiliTimer_floatingOpacity) || 100)) / 100);
         // 非隐藏模式下，挂载到全屏容器中，避免被浏览器全屏层遮住。
@@ -196,7 +188,6 @@
     }
 
     function place() {
-        if (!shortcuts.hidden) hideShortcuts();
         // 拖动中复用按下时的尺寸，只更新合成层的位置，避免逐次触发布局测量。
         const bounds = drag?.bounds || host.getBoundingClientRect();
         position.x = Math.max(8, Math.min(position.x, window.innerWidth - bounds.width - 8));
@@ -210,14 +201,13 @@
         frame = null;
         panelToken = null;
         panel.hidden = true;
-        toggle.hidden = false;
         toggle.setAttribute('aria-expanded', 'false');
         if (buttonPosition) position = { ...buttonPosition };
         place();
         if (focus) toggle.focus();
     }
 
-    async function expand() {
+    async function expand(showSettings = false) {
         if (opening || frame) return;
         opening = true;
         toggle.disabled = true;
@@ -226,17 +216,17 @@
             if (!opening) return;
             if (!Number.isSafeInteger(result?.tabId)) throw new Error('无法识别当前标签页');
             frame = document.createElement('iframe');
-            frame.title = 'Bilibili Video Timer';
+            frame.title = '时长计算与设置';
             panelToken = crypto.randomUUID();
             frame.src = chrome.runtime.getURL(
                 `popup.html?floating=1&tabId=${result.tabId}&panelToken=${panelToken}`
+                + (showSettings ? '&view=settings' : '')
             );
             panel.append(frame);
             panel.hidden = false;
-            toggle.hidden = true;
             toggle.setAttribute('aria-expanded', 'true');
             toggle.classList.remove('error');
-            toggle.title = '点击查看剩余时长，右键打开菜单，拖动调整位置';
+            toggle.title = '点击查看剩余时长，右键打开扩展设置，拖动调整位置';
             buttonPosition = { ...position };
             place();
         } catch (error) {
@@ -249,60 +239,21 @@
         }
     }
 
-    function dismissOutside(event) {
-        if (!event.composedPath().includes(shortcuts)) hideShortcuts();
-    }
-
-    function hideShortcuts() {
-        shortcuts.hidden = true;
-        document.removeEventListener('pointerdown', dismissOutside, true);
-    }
-
     toggle.addEventListener('contextmenu', event => {
         event.preventDefault();
         event.stopPropagation();
-        if (drag || opening) return;
-        const rect = toggle.getBoundingClientRect();
-        shortcuts.hidden = false;
-        shortcuts.style.left = rect.right + shortcuts.offsetWidth + 8 <= innerWidth
-            ? 'calc(100% + 6px)' : `-${shortcuts.offsetWidth + 6}px`;
-        shortcuts.style.top = `${Math.min(0, innerHeight - rect.top - shortcuts.offsetHeight - 8)}px`;
-        document.addEventListener('pointerdown', dismissOutside, true);
-        options.focus({ preventScroll: true });
-    });
-    shortcuts.addEventListener('focusout', event => {
-        if (!shortcuts.contains(event.relatedTarget)) hideShortcuts();
-    });
-    options.addEventListener('click', async event => {
-        if (!event.isTrusted) return;
-        hideShortcuts();
-        toggle.focus();
-        try {
-            if (await chrome.runtime.sendMessage({ action: 'OpenTimerOptions' })) return;
-        } catch (error) {
-            console.error(error);
-        }
-        toggle.classList.add('error');
-        toggle.title = '无法打开扩展设置，请刷新页面重试';
-    });
-    root.getElementById('reset').addEventListener('click', event => {
-        if (!event.isTrusted) return;
-        hideShortcuts();
-        toggle.focus();
-        chrome.storage.local.remove('BiliTimer_floatingPosition').catch(console.error);
+        if (drag) return;
+        if (frame) {
+            frame.contentWindow.postMessage({ type: 'BiliTimerShowSettings', panelToken }, extensionOrigin);
+        } else expand(true);
     });
     toggle.addEventListener('click', () => {
         if (dragged) { dragged = false; return; }
+        if (frame) { collapse(); return; }
         expand();
     });
     close.addEventListener('click', () => collapse());
     root.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !shortcuts.hidden) {
-            event.stopPropagation();
-            hideShortcuts();
-            toggle.focus();
-            return;
-        }
         if (event.key === 'Escape' && frame) collapse();
     });
 
@@ -359,7 +310,7 @@
         resizePanel();
     });
     function resizePanel() {
-        if (frame) frame.style.height = `${Math.min(panelHeight, Math.max(80, window.innerHeight - 64))}px`;
+        if (frame) frame.style.height = `${Math.min(panelHeight, Math.max(44, window.innerHeight - 16))}px`;
         place();
     }
     window.addEventListener('resize', resizePanel);
@@ -377,7 +328,7 @@
             if (!stored) {
                 collapse(false);
                 buttonPosition = null;
-                position = { x: window.innerWidth - 60, y: 140 };
+                position = { x: 20, y: 20 };
                 savedPosition = true;
             } else if (Number.isFinite(stored.x) && Number.isFinite(stored.y) && !drag) {
                 position = { ...stored };

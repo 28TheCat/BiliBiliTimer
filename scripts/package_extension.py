@@ -11,7 +11,7 @@ if not re.fullmatch(r"\d+(?:\.\d+){0,3}", version):
 
 files = {
     "manifest.json", "README.md", "popup.html", "popup.js", "options.html",
-    "options.js", "css/bootstrap.min.css", "js/bootstrap.min.js", "js/favorites.js",
+    "options.js", "css/bootstrap.min.css", "css/popup.css", "js/bootstrap.min.js", "js/favorites.js",
     manifest["background"]["service_worker"], *manifest["icons"].values(),
     *manifest["action"]["default_icon"].values(),
 }

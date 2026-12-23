@@ -4,74 +4,102 @@
 <head>
     <link rel="icon" href="icons/pink-timer-32.png">
     <meta charset="UTF-8">
-    <title>PopUp</title>
-    <!-- <meta http-equiv="Content-Security-Policy" content="script-src 'self' https://api.bilibili.com"> -->
+    <title>时长计算与设置</title>
     <link rel="stylesheet" href="./css/bootstrap.min.css">
-    <style>
-        body {
-            width: 300px;
-        }
-    </style>
+    <link rel="stylesheet" href="./css/popup.css">
+    <script src="./js/bootstrap.min.js"></script>
 </head>
 
 <body>
     <div class="card">
-        <div class="card-header bg-gradient-light">
-            BiliBili Video Timer<small class="position-absolute end-0 me-3 fs-6 text-muted"><em style="font-size: 12px;"
-                    id="version">0.1</em></small>
+        <nav id="tabs" aria-label="面板切换">
+            <button id="timer-tab" type="button" aria-pressed="true" aria-controls="timer-content">时长计算</button>
+            <button id="settings-tab" type="button" aria-pressed="false" aria-controls="settingsPanel">设置</button>
+        </nav>
+        <div id="timer-content">
+            <section id="favorites" class="pane" hidden>
+                <strong id="folder-title">收藏夹</strong>
+                <div class="result">
+                    <span>视频总时长</span>
+                    <output id="folder-time">—</output>
+                </div>
+                <p id="folder-status" role="status"></p>
+                <button id="folder-refresh" class="primary" type="button">重新统计</button>
+            </section>
+            <section id="video-timer" class="pane">
+                <div id="scope-switch" role="group" aria-label="计算范围" hidden>
+                    <button type="button" id="scope-episode">本集</button>
+                    <button type="button" id="scope-all">全部分集</button>
+                </div>
+                <p id="mode-info">正在读取视频信息…</p>
+                <div id="episode-range" hidden>
+                    <div class="endpoints">
+                        <label for="p_start">从</label>
+                        <input id="p_start" type="number" min="1" step="1" aria-label="起始集">
+                        <label for="p_end">到</label>
+                        <input id="p_end" class="selected" type="number" min="1" step="1" aria-label="结束集">
+                        <span>集</span>
+                    </div>
+                    <label for="endRange" id="rangeLabel" class="visually-hidden">滑动选择结束集</label>
+                    <input type="range" min="1" max="10" id="endRange" title="滑动选择结束集">
+                </div>
+                <div class="actions">
+                    <button id="btn-cal" class="primary" type="button">计算</button>
+                    <button id="btn-back" type="button">还原</button>
+                </div>
+                <div class="result">
+                    <span id="result-label" hidden></span>
+                    <output id="showtime" aria-live="polite">正在读取播放进度</output>
+                </div>
+                <div class="line">
+                    <span id="prgs_info">播放进度</span>
+                    <strong id="progress-value"></strong>
+                </div>
+                <div class="track">
+                    <div id="prgs" role="progressbar" aria-labelledby="prgs_info"
+                        aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+            </section>
         </div>
-        <section id="favorites" class="card-body py-3" hidden>
-            <h6 id="folder-title" class="text-truncate">收藏夹</h6>
-            <div class="small text-muted">收藏夹视频总时长</div>
-            <output class="fs-4 fw-bold text-primary" id="folder-time">—</output>
-            <p class="small my-2" role="status" id="folder-status"></p>
-            <button id="folder-refresh" type="button" class="btn btn-sm btn-outline-primary rounded-pill w-100">重新统计</button>
+        <section id="settingsPanel" class="pane" hidden>
+            <div class="line">
+                <strong>悬浮球</strong>
+                <button id="resetFloatingPosition" type="button" class="link">重置位置</button>
+            </div>
+            <label class="line">显示悬浮球<input type="checkbox" role="switch" id="floatingEnabled" disabled></label>
+            <label class="line">全屏时隐藏<input type="checkbox" role="switch" id="floatingHideFullscreen" disabled></label>
+            <label class="line opacity-row">不透明度
+                <input type="range" id="floatingOpacity" min="20" max="100" step="5" value="100" disabled>
+                <output id="floatingOpacityValue">100%</output>
+            </label>
+            <strong class="section-title">右键菜单</strong>
+            <label class="line">关闭「计算到此时长」<input type="checkbox" role="switch" id="blockMenuItem"></label>
+            <label class="line">关闭选集通知<input type="checkbox" role="switch" id="blockNotification"></label>
+            <div class="line section-title">
+                <strong>分集标记</strong>
+                <button type="button" class="link" id="openModalButton">管理标记</button>
+            </div>
+            <label class="line">默认标记<input type="text" id="markerInput" placeholder="输入标记"></label>
+            <p id="floatingSettingsStatus" role="status">设置自动保存</p>
         </section>
-        <div id="video-timer" class="card-body py-3">
-            <div id="scope-switch" class="mb-2" hidden>
-                <div class="btn-group btn-group-sm w-100" role="group" aria-label="计算范围">
-                    <button type="button" class="btn btn-outline-primary" id="scope-episode">本集</button>
-                    <button type="button" class="btn btn-outline-primary" id="scope-all">全部分集</button>
+    </div>
+    <div class="modal fade" id="myModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable modal-sm">
+            <div class="modal-content">
+                <div class="modal-header"><h6 class="modal-title">所有分集标记</h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+                <div class="modal-body"><div class="accordion" id="accordionEx"></div></div>
+                <div class="modal-footer p-2">
+                    <button type="button" class="btn btn-danger btn-sm me-auto" id="clearBtn">清除勾选</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="saveBtn">保存</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="closeBtn">关闭</button>
                 </div>
             </div>
-            <p id="mode-info" class="text-muted mb-2" style="font-size: 12px;">默认计算当前位置到最后一集；修改集数后计算完整区间。</p>
-            <div id="episode-range">
-            <div class="input-group input-group-sm mb-2">
-                <label for="p_start" class="input-group-text">从</label>
-                <input id="p_start" type="number" min="1" step="1" class="form-control" placeholder="起始集" aria-label="起始集">
-                <label for="p_end" class="input-group-text">到</label>
-                <input id="p_end" type="number" min="1" step="1" class="form-control" placeholder="结束集" aria-label="结束集">
-            </div>
-            <div class="mb-2">
-                <label for="endRange" id="rangeLabel" class="text-muted fs-6" style="font-size: 12px !important;">滑动选择结束集</label>
-                <input type="range" class="form-range d-block w-100" min="1" max="10" id="endRange" aria-label="结束集">
-            </div>
-            </div>
-            <div class="input-group input-group-sm mb-3">
-                <button id="btn-cal" class="btn btn-outline-danger rounded-pill" type="button"
-                    style="width: 47%;">计算</button>
-                <button id="btn-back" class="btn btn-outline-warning position-absolute end-0 rounded-pill" type="button"
-                    style="width: 47%;">还原</button>
-            </div>
-            <div class="input-group-m mb-1">
-                <input id="showtime" class="form-control border border-primary" type="text"
-                    placeholder="正在读取播放进度" aria-label="计算结果" aria-live="polite" readonly>
-            </div>
-            <label for="prgs" id="prgs_info" class="text-muted fs-6 mb-1" style="font-size: 12px !important;">当前进度...
-                <!-- <span class="badge bg-primary bg-opacity-75" style="font-size:11px">10.00%</span> -->
-            </label>
-            <div class="progress" style="height: 6px;">
-                <div id="prgs" class="progress-bar progress-bar-striped progress-bar-animated bg" role="progressbar"
-                    aria-valuenow="75" aria-valuemin="0" aria-valuemax="100" style="width: 0%"></div>
-            </div>
-        </div>
-        <div class="card-footer text-muted user-select-none font-weight-light py-1" style="font-size: 10px;">
-            支持视频、合集和收藏夹 <em class="position-absolute end-0 me-3" id="author"></em>
         </div>
     </div>
     <script src="js/video.js"></script>
     <script src="js/favorites.js"></script>
     <script src="popup.js"></script>
+    <script src="options.js"></script>
 </body>
 
 </html>

@@ -47,7 +47,6 @@
             "matches": ["https://www.bilibili.com/*"]
         }
     ],
-    "options_page": "options.html",
     "background": {
         "service_worker": "js/background.js"
     },

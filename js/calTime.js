@@ -25,13 +25,20 @@ async function fetchVideoInfo(bvid) {
     const timeout = setTimeout(() => controller.abort(), VIDEO_INFO_TIMEOUT_MS);
     try {
         const response = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}&jsonp=jsonp`, {
-            signal: controller.signal
+            signal: controller.signal,
+            credentials: 'include',
+            referrer: `https://www.bilibili.com/video/${bvid}/`,
+            referrerPolicy: 'strict-origin-when-cross-origin'
         });
         if (!response.ok) {
-            throw new Error('Bilibili video Timer - Network response was not ok');
+            throw new Error(`B站视频信息接口请求失败（HTTP ${response.status}）`);
         }
         // 超时也覆盖响应正文读取，防止收到响应头后仍一直等待数据。
-        const { data } = await response.json();
+        const result = await response.json();
+        if (result.code !== 0 || !result.data) {
+            throw new Error(`B站视频信息接口返回错误（${result.code ?? '未知'}）：${result.message || '暂无详情'}`);
+        }
+        const { data } = result;
         let vtype = 1; // 1: 单个视频; 2: 分集视频; 3: 合集视频
         if (data.pages.length > 1) {
             vtype = 2;

@@ -45,7 +45,7 @@ floatingOpacity.addEventListener('change', () =>
 document.getElementById('resetFloatingPosition').addEventListener('click', async () => {
     try {
         await chrome.storage.local.remove('BiliTimer_floatingPosition');
-        floatingStatus.textContent = '位置已重置到页面右侧';
+        floatingStatus.textContent = '悬浮球位置已重置';
     } catch {
         floatingStatus.textContent = '重置失败，请重试';
     }
@@ -179,6 +179,5 @@ function showMarkerList() {
 }
 
 // 获取版本号
-const manifest = chrome.runtime.getManifest();
-const version = manifest.version;
-document.getElementById('version').innerHTML = 'v' + version;
+const versionLabel = document.getElementById('version');
+if (versionLabel) versionLabel.textContent = 'v' + chrome.runtime.getManifest().version;

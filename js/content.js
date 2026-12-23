@@ -48,7 +48,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 } catch (error) {
                     console.error(error);
                     sendResponse({ error: error.name === 'TimeoutError'
-                        ? error.message : '无法获取视频信息，请重试' });
+                        ? error.message : (error.message || '无法获取视频信息，请重试') });
                 }
             })();
             return true;
