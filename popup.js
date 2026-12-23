@@ -30,12 +30,13 @@ for (const [input, endpoint] of [[startp, 'start'], [endp, 'end']]) {
     input.addEventListener('focus', () => { input.select(); selectEndpoint(endpoint); });
 }
 
-async function getTimerTab() {
+async function getTimerTab(allowFolder = false) {
     const tab = floating && Number.isSafeInteger(hostTabId) && hostTabId > 0
         ? await chrome.tabs.get(hostTabId)
         : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    if (allowFolder && !floating && favoriteFolderId(tab?.url)) return tab;
     if (!tab || !/^https:\/\/www\.bilibili\.com\/video\//.test(tab.url || '')) {
-        throw new Error('请在 B 站视频播放页使用');
+        throw new Error('请打开 B 站视频或具体收藏夹');
     }
     return tab;
 }
@@ -181,8 +182,8 @@ function updateEpisodeProgress(url) {
     } else if (!bvid || bvid !== context.bvid) {
         current = NaN;
     }
-    if (!Number.isSafeInteger(current) || current < 1 || current > durations.length
-        || durations.some(seconds => !Number.isFinite(seconds) || seconds < 0)) {
+    const prefix = durations === context.durations ? context.prefix : buildDurationPrefix(durations);
+    if (!prefix || !Number.isSafeInteger(current) || current < 1 || current > durations.length) {
         progress.style.width = '0%';
         progress.setAttribute('aria-valuenow', 0);
         // 新视频不在缓存内时自动读取一次；同一列表切集走下面的缓存计算。
@@ -192,7 +193,7 @@ function updateEpisodeProgress(url) {
     }
     const previousRangeKey = rangeKey();
     if (isCustomRange) rememberCustomRange();
-    context = { ...context, bvid, current, durations, group,
+    context = { ...context, bvid, current, durations, prefix, group,
         playback: { ready: false, currentTime: 0 } };
     if (!isCustomRange) {
         startp.value = current;
@@ -206,7 +207,7 @@ function updateEpisodeProgress(url) {
     }
     const [first, last] = syncRange();
     stime.value = isEpisodeScope() ? '视频已切换，请点击计算读取本集剩余时长'
-        : formatTime(durations.slice(first - 1, last).reduce((sum, seconds) => sum + seconds, 0));
+        : formatTime(getRangeDuration(prefix, first, last));
     updateProgress(false);
     updateRangeHint();
 }
@@ -258,7 +259,7 @@ async function calculate(reset = false, quickSelection = null, reuseVideo = fals
             stime.value = '正在读取播放进度，请稍后点击计算';
             return;
         }
-        let seconds = durations.slice(first - 1, last).reduce((sum, value) => sum + value, 0);
+        let seconds = getRangeDuration(context.prefix, first, last);
         if (!isCustomRange) {
             // 当前集以播放器真实时长为准，后续各集使用 API 时长。
             seconds += Math.max(0, playback.duration - playback.currentTime) - durations[current - 1];
@@ -303,11 +304,53 @@ btn_back.addEventListener('click', () => {
     calculate(true);
 });
 
+function showFavorites(tab, id) {
+    document.getElementById('video-timer').hidden = true;
+    document.getElementById('favorites').hidden = false;
+    const title = document.getElementById('folder-title');
+    const time = document.getElementById('folder-time');
+    const status = document.getElementById('folder-status');
+    const refresh = document.getElementById('folder-refresh');
+    const controller = new AbortController();
+    chrome.tabs.onUpdated.addListener((tabId, change) => {
+        if (tabId === tab.id && change.url && favoriteFolderId(change.url) !== id) {
+            controller.abort();
+            location.reload();
+        }
+    });
+    window.addEventListener('pagehide', () => controller.abort());
+    async function calculateFolder() {
+        refresh.disabled = true;
+        time.textContent = '—';
+        status.textContent = '正在读取收藏夹，请保持弹窗打开…';
+        try {
+            const { seconds, videos, skipped } = await sumFavorites(id, controller.signal, (name, count, total) => {
+                title.textContent = title.title = name || '收藏夹';
+                status.textContent = `已读取 ${count} / ${total} 项，请保持弹窗打开…`;
+            });
+            if (controller.signal.aborted) return;
+            time.textContent = videos || !skipped ? formatTime(seconds) : '—';
+            status.textContent = videos + skipped === 0 ? '收藏夹为空' : `已统计 ${videos} 个视频`
+                + (skipped ? `，跳过 ${skipped} 项（失效、非视频或缺少时长）` : '');
+        } catch (error) {
+            if (controller.signal.aborted) return;
+            status.textContent = error.name === 'TimeoutError' ? '请求超时，请重新统计'
+                : error.name === 'Error' ? error.message : '读取失败，请检查网络后重试';
+        } finally {
+            refresh.disabled = false;
+        }
+    }
+    refresh.addEventListener('click', calculateFolder);
+    calculateFolder();
+}
+
 async function initialize() {
     try {
         const [tab, saved] = await Promise.all([
-            getTimerTab(), chrome.storage.sync.get({ BiliTimer_scope: 'all' })
+            getTimerTab(true), chrome.storage.sync.get({ BiliTimer_scope: 'all' })
         ]);
+        const folderId = favoriteFolderId(tab.url);
+        if (folderId) return showFavorites(tab, folderId);
         scope = saved.BiliTimer_scope === 'episode' ? 'episode' : 'all';
         const key = `BiliTimer_quickEnd_${tab.id}`;
         const data = await chrome.storage.session.get(key);

@@ -1,18 +1,23 @@
 {
-    "name": "B站学习助手 - Bilibili Video Timer",
-    "version": "3.0",
+    "name": "B站学习助手 - Bilibili Video Timer（28TheCat 维护版）",
+    "version": "4.0.0",
     "manifest_version": 3,
     "description": "贴心的学习计划制定助手(●ˇ∀ˇ●)，能够计算分集视频任意区间内的总时长和总览进度，以及为视频列表项目打上你的标记✨",
     "icons": {
-        "16": "icons/timeline.png"
+        "16": "icons/pink-timer-16.png",
+        "32": "icons/pink-timer-32.png",
+        "48": "icons/pink-timer-48.png",
+        "128": "icons/pink-timer-128.png"
     },
     "action": {
         "default_popup": "popup.html",
-        "default_icon": "icons/timeline.png"
+        "default_icon": {
+            "16": "icons/pink-timer-16.png",
+            "32": "icons/pink-timer-32.png",
+            "48": "icons/pink-timer-48.png"
+        }
     },
     "permissions": [
-        "activeTab",
-        "tabs",
         "contextMenus",
         "storage",
         "notifications"
@@ -20,11 +25,11 @@
     "content_scripts": [
         {
             "matches": [
-                "https://www.bilibili.com/video/*",
-                "https://api.bilibili.com/*"
+                "https://www.bilibili.com/video/*"
             ],
             "js": [
                 "./js/video.js",
+                "./js/playerAdapter.js",
                 "./js/content.js",
                 "./js/calTime.js",
                 "./js/floating.js"
@@ -32,7 +37,9 @@
         }
     ],
     "host_permissions": [
-        "*://api.bilibili.com/*"
+        "https://www.bilibili.com/*",
+        "https://space.bilibili.com/*",
+        "https://api.bilibili.com/*"
     ],
     "web_accessible_resources": [
         {
@@ -44,6 +51,6 @@
     "background": {
         "service_worker": "js/background.js"
     },
-    "update_url": "https://raw.githubusercontent.com/Whimmey/BiliBiliTimer/main/updates.xml",
-    "author": "Whimmey"
+    "author": "28TheCat（维护者） · Whimmey（原作者）",
+    "homepage_url": "https://github.com/28TheCat/BiliBiliTimer"
 }

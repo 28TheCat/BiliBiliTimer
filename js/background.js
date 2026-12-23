@@ -1,8 +1,13 @@
+importScripts('favorites.js');
+
 // 由页面内容脚本获取所属标签页，悬浮面板始终操作该页面。
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === 'GetTimerTab' && sender.tab
-        && /^https:\/\/www\.bilibili\.com\/video\//.test(sender.url || '')) {
+    if (!sender.tab || !/^https:\/\/www\.bilibili\.com\/video\//.test(sender.url || '')) return;
+    if (request.action === 'GetTimerTab') {
         sendResponse({ tabId: sender.tab.id });
+    } else if (request.action === 'OpenTimerOptions') {
+        chrome.runtime.openOptionsPage().then(() => sendResponse(true), () => sendResponse(false));
+        return true;
     }
 });
 
@@ -71,7 +76,7 @@ chrome.contextMenus.onClicked.addListener(function (info, tab) {
                 if (!blockNotification) {
                     chrome.notifications.create({
                         type: 'basic',
-                        iconUrl: '../icons/timeline.png',
+                        iconUrl: chrome.runtime.getURL('icons/pink-timer-128.png'),
                         title: 'BilibiliTimer扩展通知',
                         message: `已选择第 ${p} 集，打开计时面板即可计算`,
                     });
@@ -110,11 +115,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 
 function tabHandler(tab) {
     if (!Number.isInteger(tab?.id) || tab.id < 0) return;
-    const isMatched = /^https:\/\/www\.bilibili\.com\/video\//.test(tab.url || '');
-    chrome.action.setIcon({
-        tabId: tab.id,
-        path: isMatched ? 'icons/timeline.png' : 'icons/timeline_grey.png'
-    });
+    const isMatched = /^https:\/\/www\.bilibili\.com\/video\//.test(tab.url || '') || favoriteFolderId(tab.url);
     if (isMatched) {
         chrome.action.enable(tab.id);
     } else {

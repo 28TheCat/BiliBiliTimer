@@ -1,0 +1,47 @@
+name: 打包并发布扩展
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - manifest.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extension-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 检查脚本并运行测试
+        run: |
+          for file in js/*.js popup.js options.js; do node --check "$file"; done
+          npm install --prefix "$RUNNER_TEMP/test" --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+          NODE_PATH="$RUNNER_TEMP/test/node_modules" node --test tests/*.test.cjs
+      - name: 生成扩展安装包和中文更新说明
+        run: python3 scripts/package_extension.py
+      - name: 发布新版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./manifest.json').version")"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag 已发布，保留原安装包。"
+            exit 0
+          fi
+          gh release create "$tag" dist/BiliBiliTimer.zip --target "$GITHUB_SHA" \
+            --title "B站学习助手 $tag" --notes-file dist/notes.md

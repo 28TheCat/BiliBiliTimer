@@ -37,6 +37,11 @@
             @media (prefers-reduced-motion: reduce) {
                 .wave { animation: none; } #water { transition: none; }
             }
+            #shortcuts { position: absolute; width: 128px; padding: 4px; background: white;
+                border-radius: 10px; box-shadow: 0 3px 18px #0003; }
+            #shortcuts button { display: block; width: 100%; border: 0; border-radius: 6px;
+                background: transparent; padding: 7px 12px; color: #25252b; text-align: left; }
+            #shortcuts button:hover, #shortcuts button:focus-visible { background: #fff0f5; color: #bd315e; }
             #panel { width: 300px; max-width: calc(100vw - 16px); border-radius: 12px;
                 overflow: hidden; background: white; box-shadow: 0 6px 28px #0003; }
             #header { display: flex; justify-content: space-between; align-items: center;
@@ -47,7 +52,7 @@
             iframe { display: block; width: 100%; height: 400px; border: 0; background: white; }
             [hidden] { display: none !important; }
         </style>
-        <button id="toggle" type="button" title="点击查看剩余时长，拖动调整位置"
+        <button id="toggle" type="button" title="点击查看剩余时长，右键打开菜单，拖动调整位置"
             aria-label="剩余时长" aria-expanded="false" aria-controls="panel">
             <span id="water" aria-hidden="true">
                 <svg class="wave back" viewBox="0 0 80 8"><path d="M0 4Q10 -4 20 4T40 4T60 4T80 4V8H0Z" /></svg>
@@ -55,12 +60,18 @@
             </span>
             <span id="percentage">--%</span>
         </button>
+        <div id="shortcuts" hidden role="group" aria-label="悬浮球菜单">
+            <button id="options" type="button">扩展设置</button>
+            <button id="reset" type="button">重置悬浮球位置</button>
+        </div>
         <section id="panel" hidden aria-label="视频时长计算">
             <div id="header"><span>视频时长 · 拖动移动</span>
                 <button id="close" type="button" aria-label="收起面板">×</button>
             </div>
         </section>`;
     const toggle = root.getElementById('toggle');
+    const shortcuts = root.getElementById('shortcuts');
+    const options = root.getElementById('options');
     const panel = root.getElementById('panel');
     const header = root.getElementById('header');
     const close = root.getElementById('close');
@@ -82,11 +93,10 @@
         BiliTimer_scope: 'all'
     };
 
-    // 时长信息仅在切换 BV 时读取；每秒只读取本地播放器的当前位置。
-    let progressVideo = null;
-    let progressBvid = null;
-    let progressRequest = false;
-    let progressRetryAt = 0;
+    // 每个 BV 只解析一次列表。分 P 视频的当前集始终取自最新地址。
+    let progressCache = null;
+    let fallbackTimer;
+    let lastRefresh = -Infinity;
 
     function showProgress(value, episodeOnly = settings.BiliTimer_scope === 'episode') {
         const valid = Number.isFinite(value);
@@ -96,48 +106,82 @@
         percentage.textContent = valid ? `${Math.floor(percent)}%` : '--%';
         const scope = episodeOnly ? '本集' : '全部分集';
         const label = valid ? `${scope}进度 ${percent.toFixed(2)}%` : `正在读取${scope}进度`;
-        toggle.setAttribute('aria-label', `${label}，点击查看剩余时长`);
+        toggle.setAttribute('aria-label', `${label}，点击查看剩余时长，右键打开菜单`);
         if (!drag && !toggle.classList.contains('error')) {
-            toggle.title = `${label}，点击查看剩余时长，拖动调整位置`;
+            toggle.title = `${label}，点击查看剩余时长，右键打开菜单，拖动调整位置`;
         }
+    }
+
+    function progressVisible() {
+        return !document.hidden && host.style.display !== 'none';
     }
 
     async function refreshProgress() {
-        if (!settingsReady || !settings.BiliTimer_floatingEnabled || document.hidden) return;
-        const url = new URL(location.href);
-        const bvid = url.pathname.match(/^\/video\/(BV\w+)\/?$/)?.[1];
-        if (bvid !== progressBvid) {
-            progressBvid = bvid;
-            progressVideo = null;
-            progressRetryAt = 0;
+        let playback = readPlaybackState();
+        const { bvid } = playback;
+        if (progressCache?.bvid !== bvid) {
+            progressCache = { bvid, list: null, loading: false, retryAt: 0 };
             showProgress(null);
         }
         if (!bvid) return;
-        if (!progressVideo && !progressRequest && Date.now() >= progressRetryAt) {
-            progressRequest = true;
+        const cache = progressCache;
+        if (!cache.list) {
+            if (cache.loading || Date.now() < cache.retryAt) return;
+            cache.loading = true;
             try {
                 const result = await getVideoInfo(bvid);
-                if (progressBvid === bvid) progressVideo = result;
+                if (cache !== progressCache || !progressVisible()) return;
+                playback = readPlaybackState();
+                if (playback.bvid !== bvid) return scheduleProgress();
+                cache.list = getVideoList(result);
+                cache.multiPage = result.vtype === 2;
             } catch (error) {
-                progressRetryAt = Date.now() + 30000;
-                showProgress(null);
+                cache.retryAt = Date.now() + 30000;
+                return;
             } finally {
-                progressRequest = false;
+                cache.loading = false;
             }
         }
-        // 异步读取期间发生切集时，下一次刷新使用新地址。
-        if (!progressVideo || location.href !== url.href || progressBvid !== bvid) return;
-        const playback = readPlaybackState();
-        const list = getVideoList(progressVideo, playback.page);
-        showProgress(getVideoProgress({ ...list, playback }, settings.BiliTimer_scope),
-            settings.BiliTimer_scope === 'episode' || list.durations.length === 1);
+        const { list, previous } = cache;
+        const scope = settings.BiliTimer_scope;
+        const current = cache.multiPage ? playback.page : list.current;
+        if (previous && previous.current === current && previous.scope === scope
+            && previous.ready === playback.ready && previous.duration === playback.duration
+            && previous.currentTime === playback.currentTime) return;
+        showProgress(getVideoProgress({ ...list, current, playback }, scope),
+            scope === 'episode' || list.durations.length === 1);
+        cache.previous = { ...playback, current, scope };
     }
 
-    setInterval(() => { refreshProgress().catch(() => showProgress(null)); }, 1000);
+    function scheduleProgress(event) {
+        if (!progressVisible()) {
+            clearTimeout(fallbackTimer);
+            return;
+        }
+        const now = performance.now();
+        if (event?.type === 'timeupdate' && now - lastRefresh < 1000) return;
+        lastRefresh = now;
+        // 兼容无媒体事件的播放器和站内静默切集。正常播放时由事件推迟兜底检查。
+        clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(scheduleProgress, 3000);
+        refreshProgress().catch(() => {
+            if (progressCache) progressCache.previous = null;
+            if (progressVisible()) showProgress(null);
+        });
+    }
+
+    // 捕获不冒泡的媒体事件，播放器节点替换后也能继续监听。
+    for (const type of ['timeupdate', 'ratechange', 'seeked', 'play', 'pause', 'ended', 'loadedmetadata', 'durationchange']) {
+        document.addEventListener(type, scheduleProgress, true);
+    }
+    document.addEventListener('visibilitychange', scheduleProgress);
+    window.addEventListener('popstate', scheduleProgress);
+    window.addEventListener('pageshow', scheduleProgress);
 
     function applySettings() {
         const hidden = !settingsReady || !settings.BiliTimer_floatingEnabled
             || (settings.BiliTimer_floatingHideFullscreen && Boolean(document.fullscreenElement));
+        if (hidden) hideShortcuts();
         if (hidden && (frame || opening)) collapse(false);
         host.style.display = hidden ? 'none' : 'block';
         toggle.style.opacity = String(Math.max(20, Math.min(100,
@@ -147,13 +191,12 @@
         if (!['VIDEO', 'IFRAME'].includes(container.tagName) && host.parentElement !== container) {
             container.append(host);
         }
-        if (!hidden) {
-            place();
-            refreshProgress().catch(() => showProgress(null));
-        }
+        if (!hidden) place();
+        scheduleProgress();
     }
 
     function place() {
+        if (!shortcuts.hidden) hideShortcuts();
         // 拖动中复用按下时的尺寸，只更新合成层的位置，避免逐次触发布局测量。
         const bounds = drag?.bounds || host.getBoundingClientRect();
         position.x = Math.max(8, Math.min(position.x, window.innerWidth - bounds.width - 8));
@@ -193,7 +236,7 @@
             toggle.hidden = true;
             toggle.setAttribute('aria-expanded', 'true');
             toggle.classList.remove('error');
-            toggle.title = '点击查看剩余时长，拖动调整位置';
+            toggle.title = '点击查看剩余时长，右键打开菜单，拖动调整位置';
             buttonPosition = { ...position };
             place();
         } catch (error) {
@@ -206,12 +249,60 @@
         }
     }
 
+    function dismissOutside(event) {
+        if (!event.composedPath().includes(shortcuts)) hideShortcuts();
+    }
+
+    function hideShortcuts() {
+        shortcuts.hidden = true;
+        document.removeEventListener('pointerdown', dismissOutside, true);
+    }
+
+    toggle.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (drag || opening) return;
+        const rect = toggle.getBoundingClientRect();
+        shortcuts.hidden = false;
+        shortcuts.style.left = rect.right + shortcuts.offsetWidth + 8 <= innerWidth
+            ? 'calc(100% + 6px)' : `-${shortcuts.offsetWidth + 6}px`;
+        shortcuts.style.top = `${Math.min(0, innerHeight - rect.top - shortcuts.offsetHeight - 8)}px`;
+        document.addEventListener('pointerdown', dismissOutside, true);
+        options.focus({ preventScroll: true });
+    });
+    shortcuts.addEventListener('focusout', event => {
+        if (!shortcuts.contains(event.relatedTarget)) hideShortcuts();
+    });
+    options.addEventListener('click', async event => {
+        if (!event.isTrusted) return;
+        hideShortcuts();
+        toggle.focus();
+        try {
+            if (await chrome.runtime.sendMessage({ action: 'OpenTimerOptions' })) return;
+        } catch (error) {
+            console.error(error);
+        }
+        toggle.classList.add('error');
+        toggle.title = '无法打开扩展设置，请刷新页面重试';
+    });
+    root.getElementById('reset').addEventListener('click', event => {
+        if (!event.isTrusted) return;
+        hideShortcuts();
+        toggle.focus();
+        chrome.storage.local.remove('BiliTimer_floatingPosition').catch(console.error);
+    });
     toggle.addEventListener('click', () => {
         if (dragged) { dragged = false; return; }
         expand();
     });
     close.addEventListener('click', () => collapse());
     root.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !shortcuts.hidden) {
+            event.stopPropagation();
+            hideShortcuts();
+            toggle.focus();
+            return;
+        }
         if (event.key === 'Escape' && frame) collapse();
     });
 

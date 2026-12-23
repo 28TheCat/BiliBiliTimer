@@ -21,9 +21,7 @@ function scheduleMarkerRefresh() {
 // 消息响应和悬浮球使用同一份播放器状态，不缓存播放位置。
 function readPlaybackState() {
     const url = new URL(location.href);
-    const video = document.querySelector(
-        '#bilibili-player video, #bilibili-player bwp-video, #bilibiliPlayer video, #bilibiliPlayer bwp-video'
-    ) || document.querySelector('video, bwp-video');
+    const video = biliPlayerAdapter.video();
     return {
         bvid: url.pathname.match(/^\/video\/(BV\w+)\/?$/)?.[1],
         page: Math.max(1, Number.parseInt(url.searchParams.get('p'), 10) || 1),
@@ -79,26 +77,20 @@ function saveAndUpdateMark(p, bvid, marker) {
     }).catch(console.error);
 }
 
-function markerTarget(episode) {
-    return document.querySelector('.list-box')?.querySelectorAll('.clickitem')[Number(episode) - 1];
+function insertMarker(p_mark, bvid) {
+    if (bvid !== currentMarkerBvid() || !Number.isSafeInteger(Number(p_mark)) || Number(p_mark) < 1) return;
+    // 先保存意图；列表尚未加载时也不会丢失，出现后再由恢复逻辑绘制。
+    chrome.storage.sync.get(['BiliTimer_defaultMarker', 'BiliTimer_marker']).then(data => {
+        const existing = data.BiliTimer_marker?.[bvid] || [];
+        if (existing.some(([p, marker]) => String(p) === String(p_mark) && marker)) {
+            scheduleMarkerRefresh();
+            return;
+        }
+        return saveAndUpdateMark(p_mark, bvid, data.BiliTimer_defaultMarker || '✨');
+    }).catch(console.error);
 }
 
-function insertMarker(p_mark, bvid, readMarker = null) {
-    if (bvid !== currentMarkerBvid() || !Number.isSafeInteger(Number(p_mark)) || Number(p_mark) < 1) return;
-    if (readMarker === null) {
-        // 先保存意图；列表尚未加载时也不会丢失，出现后再由恢复逻辑绘制。
-        chrome.storage.sync.get(['BiliTimer_defaultMarker', 'BiliTimer_marker']).then(data => {
-            const existing = data.BiliTimer_marker?.[bvid] || [];
-            if (existing.some(([p, marker]) => String(p) === String(p_mark) && marker)) {
-                scheduleMarkerRefresh();
-                return;
-            }
-            return saveAndUpdateMark(p_mark, bvid, data.BiliTimer_defaultMarker || '✨');
-        }).catch(console.error);
-        return;
-    }
-    const targetItem = markerTarget(p_mark);
-    if (!targetItem) return;
+function renderMarker(targetItem, p_mark, bvid, readMarker) {
     const previous = targetItem.previousElementSibling;
     if (previous?.classList.contains('bili-timer-marker')
         && previous.dataset.bvid === bvid && previous.dataset.episode === String(p_mark)) {
@@ -124,19 +116,51 @@ function insertMarker(p_mark, bvid, readMarker = null) {
     targetItem.insertAdjacentElement('beforebegin', markerSpan);
 }
 
+let noticeTimer;
+let notice;
+let notifiedBvid;
+
+function updateMarkerNotice(bvid, missing) {
+    if (!missing || displayedMarkerBvid !== bvid) {
+        clearTimeout(noticeTimer);
+        noticeTimer = null;
+        notice?.remove();
+        if (displayedMarkerBvid !== bvid) notifiedBvid = null;
+    }
+    // 给延迟加载留出时间，同一视频虚拟滚动时只提示一次。
+    if (!missing || noticeTimer || notifiedBvid === bvid) return;
+    noticeTimer = setTimeout(() => {
+        noticeTimer = null;
+        if (currentMarkerBvid() !== bvid) return;
+        notifiedBvid = bvid;
+        notice = document.createElement('div');
+        notice.setAttribute('role', 'status');
+        notice.textContent = '部分标记暂未找到对应分集，数据已保留。可滚动分集列表，或在扩展选项中查看。';
+        notice.style.cssText = 'position:fixed;bottom:32px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#242629;color:white;padding:10px 16px;border-radius:8px;font:14px/1.5 sans-serif;pointer-events:none';
+        document.body.append(notice);
+        setTimeout(element => element.remove(), 5000, notice);
+    }, 2000);
+}
+
 function drawStoreMarker() {
     if (!markerStorageReady) return;
     const bvid = currentMarkerBvid();
-    displayedMarkerBvid = bvid;
     const entries = new Map((markerStore[bvid] || []).map(([p, marker]) => [String(p), marker]));
+    const targets = bvid && entries.size ? biliPlayerAdapter.markerTargets(bvid) : new Map();
     // 清除旧视频、已删除或因列表排序而挂错位置的标记。
     document.querySelectorAll('.bili-timer-marker').forEach(span => {
         if (span.dataset.bvid !== bvid || !entries.get(span.dataset.episode)
-            || span.nextElementSibling !== markerTarget(span.dataset.episode)) span.remove();
+            || span.nextElementSibling !== targets.get(span.dataset.episode)) span.remove();
     });
+    let missing = false;
     for (const [p, marker] of entries) {
-        if (marker) insertMarker(p, bvid, marker);
+        if (!marker) continue;
+        const target = targets.get(p);
+        if (target) renderMarker(target, p, bvid, marker);
+        else missing = true;
     }
+    updateMarkerNotice(bvid, missing);
+    displayedMarkerBvid = bvid;
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -153,16 +177,11 @@ chrome.storage.sync.get('BiliTimer_marker').then(data => {
 }).catch(console.error);
 
 // 仅列表变化或 BV 切换时重新绘制；忽略播放器等无关区域的频繁更新。
-new MutationObserver(records => {
-    const listChanged = records.some(record => {
-        if (record.target.closest?.('.bili-timer-marker')) return false;
-        const nodes = [...record.addedNodes, ...record.removedNodes];
-        if (nodes.length && nodes.every(node => node.nodeType === 1
-            && node.matches('.bili-timer-marker'))) return false;
-        return record.target.closest?.('.list-box') || nodes.some(node => node.nodeType === 1
-            && (node.matches('.list-box') || node.querySelector('.list-box')));
-    });
-    if (currentMarkerBvid() !== displayedMarkerBvid || listChanged) scheduleMarkerRefresh();
-}).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+const markerObserver = new MutationObserver(records => {
+    if (currentMarkerBvid() !== displayedMarkerBvid || records.some(biliPlayerAdapter.listChanged)) scheduleMarkerRefresh();
+});
+markerObserver.observe(document.documentElement, {
+    childList: true, subtree: true, attributes: true, attributeFilter: biliPlayerAdapter.attributes
+});
 window.addEventListener('popstate', scheduleMarkerRefresh);
 window.addEventListener('pageshow', scheduleMarkerRefresh);

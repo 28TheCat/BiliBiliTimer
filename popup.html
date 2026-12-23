@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 
 <head>
+    <link rel="icon" href="icons/pink-timer-32.png">
     <meta charset="UTF-8">
     <title>PopUp</title>
     <!-- <meta http-equiv="Content-Security-Policy" content="script-src 'self' https://api.bilibili.com"> -->
@@ -19,8 +20,22 @@
             BiliBili Video Timer<small class="position-absolute end-0 me-3 fs-6 text-muted"><em style="font-size: 12px;"
                     id="version">0.1</em></small>
         </div>
-        <div class="card-body py-3">
+        <section id="favorites" class="card-body py-3" hidden>
+            <h6 id="folder-title" class="text-truncate">收藏夹</h6>
+            <div class="small text-muted">收藏夹视频总时长</div>
+            <output class="fs-4 fw-bold text-primary" id="folder-time">—</output>
+            <p class="small my-2" role="status" id="folder-status"></p>
+            <button id="folder-refresh" type="button" class="btn btn-sm btn-outline-primary rounded-pill w-100">重新统计</button>
+        </section>
+        <div id="video-timer" class="card-body py-3">
+            <div id="scope-switch" class="mb-2" hidden>
+                <div class="btn-group btn-group-sm w-100" role="group" aria-label="计算范围">
+                    <button type="button" class="btn btn-outline-primary" id="scope-episode">本集</button>
+                    <button type="button" class="btn btn-outline-primary" id="scope-all">全部分集</button>
+                </div>
+            </div>
             <p id="mode-info" class="text-muted mb-2" style="font-size: 12px;">默认计算当前位置到最后一集；修改集数后计算完整区间。</p>
+            <div id="episode-range">
             <div class="input-group input-group-sm mb-2">
                 <label for="p_start" class="input-group-text">从</label>
                 <input id="p_start" type="number" min="1" step="1" class="form-control" placeholder="起始集" aria-label="起始集">
@@ -30,6 +45,7 @@
             <div class="mb-2">
                 <label for="endRange" id="rangeLabel" class="text-muted fs-6" style="font-size: 12px !important;">滑动选择结束集</label>
                 <input type="range" class="form-range d-block w-100" min="1" max="10" id="endRange" aria-label="结束集">
+            </div>
             </div>
             <div class="input-group input-group-sm mb-3">
                 <button id="btn-cal" class="btn btn-outline-danger rounded-pill" type="button"
@@ -50,10 +66,11 @@
             </div>
         </div>
         <div class="card-footer text-muted user-select-none font-weight-light py-1" style="font-size: 10px;">
-            在Bilibili分集视频/合集视频播放页均能使用 <em class="position-absolute end-0 me-3" id="author"></em>
+            支持视频、合集和收藏夹 <em class="position-absolute end-0 me-3" id="author"></em>
         </div>
     </div>
     <script src="js/video.js"></script>
+    <script src="js/favorites.js"></script>
     <script src="popup.js"></script>
 </body>
 

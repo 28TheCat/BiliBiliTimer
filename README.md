@@ -1,26 +1,25 @@
 ## Bilibili Video Timer
 本拓展用于在 Bilibili 视频播放页计算本集或分集/合集的剩余时长、自定义区间总时长，并为分集视频添加标记。
 
-本文使用说明对应本仓库 `main` 分支。商店版本、原项目 Release 和已有安装包可能尚未包含这些更新，体验当前功能请从本仓库源码加载。
+本版本由 [28TheCat](https://github.com/28TheCat/BiliBiliTimer) 独立维护，基于原作者 [Whimmey 的 BiliBiliTimer](https://github.com/Whimmey/BiliBiliTimer) 开发。感谢原作者的工作。
 
-🍟 **欢迎大家在Github/Issues或拓展选项页的`反馈`中提出建议和bug(v2.0.2+可用)**
+独立版从 **v4.0.0** 开始编号。原项目的商店条目和历史 CRX 属于旧版，安装独立版请使用下方的 ZIP 或本仓库源码。
 
-❗ 注意：**v3.0.0+**版本支持**Bilibili视频播放页面-分集视频、合集视频**(`https://www.bilibili.com/video/*`)
-
-❗ ❗ 由于B站修改了页面元素，**因此v2.1.1及以前版本出现无法使用的情况**，解决方法参见：<a href="https://github.com/Whimmey/BiliBiliTimer/issues/9#issuecomment-2425410003" target="_blank">Issues#9</a> 
+遇到问题或有功能建议，请前往 [Issues](https://github.com/28TheCat/BiliBiliTimer/issues)，也可点击选项页的「使用反馈」。
 
 <hr>
 
 - [Bilibili Video Timer](#bilibili-video-timer)
   - [安装](#安装)
   - [使用](#使用)
+    - [收藏夹视频总时长](#收藏夹视频总时长)
     - [计算范围与剩余时长](#计算范围与剩余时长)
     - [悬浮球与显示设置](#悬浮球与显示设置)
     - [右键菜单-关于视频选集标记功能](#右键菜单-关于视频选集标记功能)
     - [右键菜单-关于右键计算到此时长](#右键菜单-关于右键计算到此时长)
   - [常见问题](#常见问题)
 - [更新日志](#更新日志)
-  - [当前 main 分支更新](#当前-main-分支更新)
+  - [v4.0.0 独立维护版](#v400-独立维护版)
   - [✨v3.0.0 | 2024/6/22](#v300--2024622)
   - [✨v2.1.0 | 2023/11/9](#v210--2023119)
   - [v2.0.2 | 2023/8/9](#v202--202389)
@@ -33,19 +32,31 @@
 ---
 
 ### 安装
-<font color=orange>**本项目已经上架微软商店**</font>. 点击右侧`About`中的<a href="https://microsoftedge.microsoft.com/addons/detail/bilibili-video-timer/kjginbekfcfdnfjhnophpcdjoojnfabn" target="_blank">microsoftedge链接</a>可直接跳转到免费安装（由于审核速度问题，版本会比Git**滞后**）.
-
-体验本仓库当前功能：
-
-1. [下载扩展压缩包](https://github.com/28TheCat/BiliBiliTimer/raw/refs/heads/main/build/BiliBiliTimer-main.zip)并解压；也可在[本仓库](https://github.com/28TheCat/BiliBiliTimer)下载 `main` 分支源码或克隆仓库。
+1. [下载最新发布的扩展压缩包](https://github.com/28TheCat/BiliBiliTimer/releases/latest/download/BiliBiliTimer.zip)并解压；也可在[本仓库](https://github.com/28TheCat/BiliBiliTimer)下载 `main` 分支源码或克隆仓库。
 2. 在 Chrome 或 Edge 的扩展管理页面开启「开发者模式」。
 3. 点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的项目根目录。
 4. 打开 Bilibili 视频播放页；更新或重新加载扩展后，请刷新已经打开的视频页。
 
-旧版安装包仍可通过[原项目 Release](https://github.com/Whimmey/BiliBiliTimer/releases)获取，功能以对应版本为准。
+手动安装的版本不会从原项目自动更新。更新时将新版解压到原目录，在扩展管理页点击「重新加载」，再刷新视频页。建议先停用旧版，避免重复显示悬浮球。
+
+#### 自动发布
+
+维护者将新版本号写入 `manifest.json`，在更新日志添加对应的 `### v版本号` 小节，推送到 `main` 后 GitHub Actions 将运行测试、打包并创建同版本的 GitHub Release。已发布的版本不会被覆盖，也可从 Actions 页面手动运行。使用 `python scripts/package_extension.py` 可在本地生成相同结构的安装包。
+
+#### 权限说明
+
+- 仅在 `https://www.bilibili.com/video/*` 注入脚本。使用 `https://www.bilibili.com/*` 站点权限读取该站标签页网址，用于识别视频页、切集和更新工具栏图标。
+- 使用 `https://space.bilibili.com/*` 识别收藏夹网址。弹窗通过 `https://api.bilibili.com/*` 使用当前登录状态分页读取收藏夹，不保存收藏内容。内容脚本也向该接口站点请求视频时长和选集信息，不在 API 页面运行脚本。
+- `contextMenus` 提供右键菜单，`storage` 保存标记、偏好和临时选集，`notifications` 用于提示已选择的结束集。
 
 ### 使用
 在 Bilibili 视频播放页，点击浏览器工具栏中的扩展图标，或点击页面右侧的悬浮球，即可打开计时面板。
+
+#### 收藏夹视频总时长
+
+在个人空间选中具体收藏夹（网址含 `fid`），或点击收藏夹的「播放全部」进入 `/list/ml…` 播放页。点击工具栏扩展图标，保持弹窗打开至统计完成。私密收藏夹需要先登录有访问权限的账号。
+
+按收藏夹接口提供的每个视频完整时长求和，不扣除已播放时间。失效、非视频及缺少有效时长的条目会单独显示跳过数量。若分页读取失败或发现重复数据，请点击「重新统计」。
 
 #### 计算范围与剩余时长
 
@@ -69,7 +80,8 @@
 
 - 悬浮球通过水波和百分比显示进度，跟随「本集／全部分集」模式，每秒读取页面播放器的位置。
 - 点击悬浮球展开计时面板，点击关闭按钮或按 Esc 收起；拖动悬浮球或展开面板的标题栏可调整位置。
-- 右键工具栏中的扩展图标，进入「扩展选项」，可以设置显示开关、20%～100% 的不透明度、全屏播放时是否隐藏，以及重置位置。
+- 右键悬浮球，选择「扩展设置」或「重置悬浮球位置」。点击菜单外部或按 Esc 可关闭菜单。
+- 也可以右键工具栏中的扩展图标，进入「扩展选项」，设置显示开关、20%～100% 的不透明度、全屏播放时是否隐藏，以及重置位置。
 - 默认显示悬浮球，全屏时默认隐藏。显示设置会应用到已打开的视频页，不透明度只影响悬浮球，展开的面板保持清晰。
 
 #### 右键菜单-关于视频选集标记功能
@@ -80,11 +92,11 @@
 - 在「扩展选项」中可修改默认标记，或通过「查看所有Marker」编辑、保存及清除已有标记。
 - 标记保存在浏览器同步存储中。列表延迟加载、重新渲染或站内切换视频时，会尝试恢复对应视频的标记；设置页修改或删除后，视频页也会同步更新。
 - 标记中的引号、尖括号等字符按普通文字显示。
-- 标记显示依赖 B 站分集列表的页面结构；页面改版可能需要更新适配。
+- 标记优先按分集链接中的 BV 号和集数定位，不依赖列表顺序。暂时找不到对应分集时，扩展会提示并保留数据。滚动列表使分集出现后，标记会自动恢复。
 
 **视频选集标记功能演示**：<br>
 
-<img src='https://github.com/Whimmey/BiliBiliTimer/blob/main/img/editable_mark.gif' style="width:80%;margin:10px 0"> 
+<img src='https://github.com/28TheCat/BiliBiliTimer/blob/main/img/editable_mark.gif' style="width:80%;margin:10px 0">
 
 #### 右键菜单-关于右键计算到此时长
 
@@ -94,7 +106,7 @@
 
 **计算到此时长功能演示**：<br>
 
-<img src='https://github.com/Whimmey/BiliBiliTimer/blob/main/img/quick_cal.gif' style="width:60%;margin:10px 0"> 
+<img src='https://github.com/28TheCat/BiliBiliTimer/blob/main/img/quick_cal.gif' style="width:60%;margin:10px 0">
 
 [背景视频：BV1gM411W7ex]
 
@@ -112,10 +124,13 @@
 
 ## 更新日志
 
-### 当前 main 分支更新
+### v4.0.0 独立维护版
 
-2026/10/22 更新，未单独发布新版本号：
+- 支持从个人空间收藏夹和「播放全部」页面统计整夹视频总时长，提示跳过的无效条目。
+- 悬浮球改用播放事件刷新，复用分集时长前缀和，隐藏时停止刷新。
+- 更新粉色计时器图标，适配更多分集列表布局。
 
+- 移除原项目更新地址，调整主页和反馈入口，移除 `activeTab`、`tabs` 权限及 API 页面脚本注入。
 - 新增「本集／全部分集」切换，默认计算当前播放位置之后的剩余时长。
 - 新增可拖动的水波悬浮进度球，以及显示开关、不透明度、全屏隐藏和位置重置设置。
 - 优化自定义区间与滑块交互，共用视频列表解析和播放器读取逻辑，移除旧接口。
@@ -163,13 +178,13 @@
 ├─options.js          # 显示设置、菜单设置及标记管理
 ├─README.md
 ├─AjaxDemo.html       # 历史接口示例
-├─updates.xml         # 原有扩展更新描述
 ├─build/              # 当前扩展 ZIP 及历史 CRX，源码修改后需重新打包
 ├─css/                # 样式文件
 ├─icons/              # 扩展图标
 ├─img/                # 功能演示图片
 └─js/
    ├─background.js    # 标签页按钮状态、右键菜单和临时选集记录
+   ├─playerAdapter.js # 播放器选择器与分集定位
    ├─content.js       # 播放器状态、消息响应和标记恢复
    ├─calTime.js       # 视频信息请求、缓存与超时
    ├─video.js         # 共用的视频列表解析与进度计算

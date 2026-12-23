@@ -1,3 +1,17 @@
+// prefix[i] 为前 i 集的总时长，集数从 1 开始。
+function buildDurationPrefix(durations) {
+    const prefix = [0];
+    for (const seconds of durations) {
+        if (!Number.isFinite(seconds) || seconds < 0) return null;
+        prefix.push(prefix[prefix.length - 1] + seconds);
+    }
+    return prefix;
+}
+
+function getRangeDuration(prefix, first, last) {
+    return prefix[last] - prefix[first - 1];
+}
+
 // 弹窗与悬浮球共用视频列表解析，避免两处对分集、合集的处理不一致。
 function getVideoList({ vtype, data }, page = 1) {
     let durations;
@@ -16,19 +30,21 @@ function getVideoList({ vtype, data }, page = 1) {
         durations = [data.duration];
         current = 1;
     }
-    if (!durations.length || durations.some(seconds => !Number.isFinite(seconds) || seconds < 0)
+    const prefix = buildDurationPrefix(durations);
+    if (!prefix
         || !Number.isSafeInteger(current) || current < 1 || current > durations.length) {
         throw new Error('视频时长或集数无效，请刷新视频页后重试');
     }
-    return { durations, current, group, sections };
+    return { durations, prefix, current, group, sections };
 }
 
-function getVideoProgress({ durations, current, playback }, scope, includeCurrentTime = true) {
+function getVideoProgress({ durations, prefix, current, playback }, scope, includeCurrentTime = true) {
+    if (!Number.isSafeInteger(current) || current < 1 || current > durations.length) return null;
     const episodeOnly = scope === 'episode' || durations.length === 1;
     const total = episodeOnly && playback.ready ? playback.duration
-        : episodeOnly ? durations[current - 1] : durations.reduce((sum, seconds) => sum + seconds, 0);
+        : episodeOnly ? durations[current - 1] : prefix[durations.length];
     const elapsed = includeCurrentTime && playback.ready
         ? Math.max(0, Math.min(episodeOnly ? total : durations[current - 1], playback.currentTime)) : 0;
-    const done = (episodeOnly ? 0 : durations.slice(0, current - 1).reduce((sum, seconds) => sum + seconds, 0)) + elapsed;
+    const done = (episodeOnly ? 0 : prefix[current - 1]) + elapsed;
     return total > 0 ? Math.min(100, done / total * 100) : null;
 }
